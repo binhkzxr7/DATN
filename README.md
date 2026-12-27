@@ -1,6 +1,6 @@
 # Ứng dụng học máy phát hiện và giảm thiểu tấn công DoS/DDoS bảo vệ SDN Controller
 
-Đồ án tốt nghiệp Đại học (Nhóm 54 — PTIT). Hệ thống giám sát telemetry đa tầng (mặt phẳng dữ liệu Open vSwitch + mặt phẳng điều khiển OpenDaylight 0.14.0 trên 8 VM Google Cloud), sử dụng **Random Forest (30 đặc trưng, cửa sổ trượt 10 s)** để phát hiện bất thường và **giảm thiểu hai cấp tự động qua RESTCONF** (Cấp 1: chuyển thẳng bỏ qua Packet-In; Cấp 2: chặn chọn lọc nguồn chính kèm hạ bậc an toàn).
+Đồ án tốt nghiệp Đại học. Hệ thống giám sát telemetry đa tầng (mặt phẳng dữ liệu Open vSwitch + mặt phẳng điều khiển OpenDaylight 0.14.0 trên 8 VM Google Cloud), sử dụng **Random Forest (30 đặc trưng, cửa sổ trượt 10 s)** để phát hiện bất thường và **giảm thiểu hai cấp tự động qua RESTCONF** (Cấp 1: chuyển thẳng bỏ qua Packet-In; Cấp 2: chặn chọn lọc nguồn chính kèm hạ bậc an toàn).
 
 ---
 
