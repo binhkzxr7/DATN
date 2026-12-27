@@ -1,0 +1,180 @@
+# ==============================================================================
+# CẤU HÌNH HẠ TẦNG GOOGLE CLOUD PLATFORM (GCP) — LAB SDN-AI (NHÓM 54)
+# Kiến trúc: 1 Controller (ODL + AI Guard) | 2 Spine | 2 Leaf | Web | Client | Attacker
+# Nền tảng: Google Compute Engine (region: asia-southeast1, zone: asia-southeast1-a)
+# Lưu ý: Chạy các lệnh dưới đây trên Google Cloud Shell (hoặc máy có gcloud CLI).
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 0. BIẾN MÔI TRƯỜNG & CẤU HÌNH MẶC ĐỊNH
+# ------------------------------------------------------------------------------
+export REGION="asia-southeast1"
+export ZONE="asia-southeast1-a"
+export VPC_NAME="sdn-vpc"
+export SUBNET_NAME="sdn-subnet"
+export UNDERLAY_CIDR="10.10.0.0/24"
+export OVERLAY_CIDR="192.168.100.0/24"   # Lưu ý: mạng phủ thực nghiệm dùng 192.168.200.0/24 (chạy qua VXLAN)
+export UBUNTU_FAMILY="ubuntu-2204-lts"
+export UBUNTU_PROJECT="ubuntu-os-cloud"
+
+# Đặt Region và Zone mặc định (Singapore - độ trễ thấp nhất về Việt Nam)
+gcloud config set compute/region "$REGION"
+gcloud config set compute/zone "$ZONE"
+
+# ------------------------------------------------------------------------------
+# 1. KHỞI TẠO MẠNG VPC, SUBNET & FIREWALL RULES
+# ------------------------------------------------------------------------------
+# 1.1. Tạo mạng VPC với MTU = 1500 (tránh phân mảnh gói tin khi đóng gói VXLAN)
+gcloud compute networks create "$VPC_NAME" \
+    --subnet-mode=custom \
+    --mtu=1500
+
+# 1.2. Tạo Subnet cho tầng Underlay (10.10.0.0/24)
+gcloud compute networks subnets create "$SUBNET_NAME" \
+    --network="$VPC_NAME" \
+    --range="$UNDERLAY_CIDR" \
+    --region="$REGION"
+
+# 1.3. Cho phép toàn bộ giao tiếp nội bộ giữa các VM (Underlay + Overlay)
+gcloud compute firewall-rules create sdn-allow-internal \
+    --network="$VPC_NAME" \
+    --action=ALLOW \
+    --rules=tcp,udp,icmp \
+    --source-ranges="${UNDERLAY_CIDR},${OVERLAY_CIDR}"
+
+# 1.4. Mở cổng quản trị SSH (TCP/22) và OpenDaylight RESTCONF (TCP/8181)
+# Khuyến nghị: thay 0.0.0.0/0 bằng IP quản trị cụ thể khi triển khai thực tế
+gcloud compute firewall-rules create sdn-allow-management \
+    --network="$VPC_NAME" \
+    --action=ALLOW \
+    --rules=tcp:22,tcp:8181 \
+    --source-ranges=0.0.0.0/0
+
+# 1.5. Cho phép Google IAP SSH vào các VM không có External IP
+gcloud compute firewall-rules create sdn-allow-iap-ssh \
+    --network="$VPC_NAME" \
+    --action=ALLOW \
+    --rules=tcp:22 \
+    --source-ranges=35.235.240.0/20
+
+# ------------------------------------------------------------------------------
+# 2. KHỞI TẠO 8 MÁY ẢO THỰC NGHIỆM (COMPUTE ENGINE)
+# ------------------------------------------------------------------------------
+# Bảng phân bổ IP Underlay (10.10.0.0/24):
+#   - vm-controller : 10.10.0.10  (e2-standard-4, 40GB, External IP)
+#   - vm-spine1     : 10.10.0.11  (e2-medium,     20GB, Internal only)
+#   - vm-spine2     : 10.10.0.12  (e2-medium,     20GB, Internal only)
+#   - vm-leaf1      : 10.10.0.21  (e2-medium,     20GB, External IP)
+#   - vm-leaf2      : 10.10.0.22  (e2-medium,     20GB, External IP)
+#   - vm-web        : 10.10.0.31  (e2-medium,     20GB, Internal only)
+#   - vm-client     : 10.10.0.32  (e2-medium,     20GB, Internal only)
+#   - vm-attacker   : 10.10.0.33  (e2-standard-2, 20GB, External IP)
+# ------------------------------------------------------------------------------
+
+# 2.1. Controller (OpenDaylight + AI Guard) - 4 vCPU, 16GB RAM
+gcloud compute instances create vm-controller \
+    --machine-type=e2-standard-4 \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.10 \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=40GB \
+    --boot-disk-type=pd-balanced
+
+# 2.2. Hai Spine Switch (vm-spine1, vm-spine2) - 2 vCPU, 4GB RAM
+gcloud compute instances create vm-spine1 \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.11 \
+    --no-address \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+gcloud compute instances create vm-spine2 \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.12 \
+    --no-address \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+# 2.3. Hai Leaf Switch (vm-leaf1, vm-leaf2) - 2 vCPU, 4GB RAM
+gcloud compute instances create vm-leaf1 \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.21 \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+gcloud compute instances create vm-leaf2 \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.22 \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+# 2.4. Web Server & Client (Internal only - truy cập qua IAP hoặc Cloud NAT)
+gcloud compute instances create vm-web \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.31 \
+    --no-address \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+gcloud compute instances create vm-client \
+    --machine-type=e2-medium \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.32 \
+    --no-address \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+# 2.5. Attacker (sinh lưu lượng thử nghiệm & host SDNGuard console) - 2 vCPU, 8GB RAM
+gcloud compute instances create vm-attacker \
+    --machine-type=e2-standard-2 \
+    --subnet="$SUBNET_NAME" \
+    --private-network-ip=10.10.0.33 \
+    --can-ip-forward \
+    --image-family="$UBUNTU_FAMILY" \
+    --image-project="$UBUNTU_PROJECT" \
+    --boot-disk-size=20GB
+
+# ------------------------------------------------------------------------------
+# 3. CẤU HÌNH CLOUD ROUTER & CLOUD NAT (CHO CÁC VM KHÔNG CÓ EXTERNAL IP)
+# ------------------------------------------------------------------------------
+# 3.1. Tạo Cloud Router cho mạng sdn-vpc
+gcloud compute routers create sdn-router \
+    --network="$VPC_NAME" \
+    --region="$REGION"
+
+# 3.2. Tạo Cloud NAT gắn vào Router để các VM nội bộ tải gói cài đặt apt/pip
+gcloud compute routers nats create sdn-nat \
+    --router=sdn-router \
+    --region="$REGION" \
+    --auto-allocate-nat-external-ips \
+    --nat-all-subnet-ip-ranges
+
+# ------------------------------------------------------------------------------
+# 4. KIỂM TRA TÀI NGUYÊN SAU KHI KHỞI TẠO
+# ------------------------------------------------------------------------------
+gcloud compute networks subnets list --network="$VPC_NAME"
+gcloud compute firewall-rules list --filter="network:$VPC_NAME"
+gcloud compute instances list --zones="$ZONE" --format="table(name,zone,machineType.basename(),networkInterfaces[0].networkIP,networkInterfaces[0].accessConfigs[0].natIP,status)"
+gcloud compute routers nats list --router=sdn-router --region="$REGION"
+
+# Tham khảo thêm các script vận hành/khôi phục/HA trên Cloud Shell trong thư mục:
+#   infra/cloud-shell/

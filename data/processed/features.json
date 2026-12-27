@@ -1,0 +1,87 @@
+{
+  "interval_s": 2.0,
+  "window_sizes": [
+    5
+  ],
+  "label": "label",
+  "group_col": "run_id",
+  "split_col": "split",
+  "features": [
+    "pin_last",
+    "pin_mean",
+    "pin_std",
+    "pin_min",
+    "pin_max",
+    "pin_slope",
+    "fmod_mean",
+    "fmod_max",
+    "cpu_last",
+    "cpu_mean",
+    "cpu_std",
+    "cpu_max",
+    "api_last",
+    "api_mean",
+    "api_std",
+    "api_max",
+    "rss_delta",
+    "api_err_cnt",
+    "ofconn_min",
+    "flows_delta",
+    "dp_pkts_mean",
+    "dp_pkts_max",
+    "dp_flows_mean",
+    "dp_flows_max",
+    "dp_src_mean",
+    "dp_syn_mean",
+    "dp_udp_frac_mean",
+    "dp_ppf_mean",
+    "dp_size_mean",
+    "dp_dport_h_mean",
+    "dp_reply_mean"
+  ],
+  "groups": {
+    "control_plane": [
+      "pin_last",
+      "pin_mean",
+      "pin_std",
+      "pin_min",
+      "pin_max",
+      "pin_slope",
+      "fmod_mean",
+      "fmod_max"
+    ],
+    "controller_resource": [
+      "cpu_last",
+      "cpu_mean",
+      "cpu_std",
+      "cpu_max",
+      "api_last",
+      "api_mean",
+      "api_std",
+      "api_max",
+      "rss_delta",
+      "api_err_cnt",
+      "ofconn_min"
+    ],
+    "topology": [
+      "flows_delta"
+    ],
+    "data_plane_traffic": [
+      "dp_pkts_mean",
+      "dp_pkts_max",
+      "dp_flows_mean",
+      "dp_flows_max",
+      "dp_src_mean",
+      "dp_syn_mean",
+      "dp_udp_frac_mean",
+      "dp_ppf_mean",
+      "dp_size_mean",
+      "dp_dport_h_mean",
+      "dp_reply_mean"
+    ]
+  },
+  "notes": {
+    "data_plane_traffic": "Từ dataplane_collector.py (leaf1, VXLAN host<->leaf, trường overlay). NaN ở các lần chạy cũ. Không dùng cột theo cổng (rò rỉ danh tính).",
+    "absolute_rss_flowcount": "Không dùng giá trị tuyệt đối (trôi theo phiên) - chỉ dùng delta."
+  }
+}
